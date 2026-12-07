@@ -6,13 +6,14 @@
 #   <OUT>/<G>/<G>.<order>.weighted.wsg  make_wsg.py --weight 1         (sssp inputs; skip with NO_WSG=1)
 #   <OUT>/<G>/<G>.*.log                 converter / reorderer output ("Graph has N nodes and M edges")
 #
-#   prepare_graph.sh <G> <source> <directed|undirected> [OUT]          (OUT defaults to ./inputs)
+#   prepare_graph.sh <G> <source> <directed|undirected> [OUT]          (OUT defaults to graphs/)
 #
 # <source>:
 #   gen:<args>        GAP synthetic graph, e.g. gen:"-g 21" (Kronecker 2^21, avg degree 16), gen:"-u 25" (uniform
 #                     random). Always undirected.
 #   <file or URL>     edge list: .el, SNAP/KONECT text ("u v ..." per line, '#'/'%' comment lines skipped), or
-#                     MatrixMarket .mtx (1-based ids -> 0-based). Optionally .gz/.bz2-compressed. URLs are downloaded
+#                     MatrixMarket .mtx (read by the converter: 1-based ids -> 0-based, symmetric = both directions).
+#                     Optionally .gz/.bz2-compressed. URLs are downloaded
 #                     into <OUT>/<G>/src/ first. Only the first two columns are used.
 #
 # The tools come from build.sh (step `gapbs`): gapbs_magic/converter, graphs/reorder/{Randomizer,HubSort}/graph-reorderer.
@@ -23,7 +24,7 @@ ROOT=$(dirname "$HERE")
 G=${1:?usage: prepare_graph.sh <G> <source> <directed|undirected> [OUT]}
 SRC=${2:?missing <source>}
 KIND=${3:?missing directed|undirected}
-OUT=${4:-$PWD/inputs}
+OUT=${4:-$HERE}
 CONV=$ROOT/gapbs_magic/converter
 RE=$HERE/reorder
 for t in "$CONV" "$RE/Randomizer/graph-reorderer" "$RE/HubSort/graph-reorderer"; do
@@ -47,15 +48,19 @@ else
   [ -s "$SRC" ] || { echo "no such file: $SRC"; exit 1; }
   case $SRC in *.gz) CAT="zcat" ;; *.bz2) CAT="bzcat" ;; *) CAT="cat" ;; esac
   base=${SRC%.gz}; base=${base%.bz2}
-  log "edge list from $SRC"
-  if [[ $base == *.mtx ]]; then   # MatrixMarket: skip % comments and the size line, 1-based -> 0-based
-    $CAT "$SRC" | awk '/^%/ {next} !hdr {hdr=1; next} NF>=2 {print $1-1, $2-1}' > "$D/$G.el"
+  if [[ $base == *.mtx ]]; then
+    # MatrixMarket: the converter reads it directly (1-based -> 0-based, symmetric -> both directions), as the lab's
+    # SuiteSparse graphs were built
+    tmp=$D/$G.input.mtx
+    if [ "$CAT" = cat ]; then ln -sf "$(readlink -f "$SRC")" "$tmp"; else $CAT "$SRC" > "$tmp"; fi
   else
-    $CAT "$SRC" | awk '/^[ \t]*[#%]/ {next} NF>=2 {print $1, $2}' > "$D/$G.el"
+    log "edge list from $SRC"
+    tmp=$D/$G.input.el
+    $CAT "$SRC" | awk '/^[ \t]*[#%]/ {next} NF>=2 {print $1, $2}' > "$tmp"
   fi
   log "default.sg"
-  "$CONV" -f "$D/$G.el" $S -b "$D/$G.default.sg" > "$D/$G.default.convert.log" 2>&1
-  rm -f "$D/$G.el"
+  "$CONV" -f "$tmp" $S -b "$D/$G.default.sg" > "$D/$G.default.convert.log" 2>&1
+  rm -f "$tmp"
 fi
 grep -h 'Graph has' "$D/$G.default.convert.log" | tail -1
 

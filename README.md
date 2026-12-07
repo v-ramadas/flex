@@ -24,7 +24,8 @@ build script and CHTC job files.
 | `flex_snipersim/` | submodule [v-ramadas/snipersim](https://github.com/v-ramadas/snipersim): Sniper 9.0 fork with the `cachesim` memory manager, MSHR model and `cs_*.cfg` configs | `cachesim-integration` |
 | `ChampSim/` | submodule [v-ramadas/ChampSim](https://github.com/v-ramadas/ChampSim): build-only. CacheSim compiles its trace reader and links its vcpkg libs from `../ChampSim` | `adaptive-block-size` |
 | `gapbs_magic/src/` | GAP sources with Sniper ROI magic (modified copy of [gapbs](https://github.com/sbeamer/gapbs), BSD 3-clause); binaries are built by `build.sh gapbs` | |
-| `graphs/` | graph input preparation: `prepare_graph.sh` (edge list -> default/random/hubsort `.sg` + `.wsg`), `make_wsg.py`, and the IISWC18 reorderers in `reorder/` | |
+| `graphs/` | graph inputs: `prepare_graph.sh` (edge list -> default/random/hubsort `.sg` + `.wsg`), `make_wsg.py`, the IISWC18 reorderers in `reorder/`, helper tools in `tools/`; built graphs land in `graphs/<G>/` (git-ignored) | |
+| `download_graphs.sh` | downloads and builds every graph of the lab list that is missing from `graphs/` | |
 | `build.sh` | builds the submodules in order and links Sniper against CacheSim | |
 | `env.sh` | written by `build.sh`; source before `run-sniper` | |
 | `chtc/` | Apptainer image definition and HTCondor jobs (image build, build, smoke test, batch runs) | |
@@ -102,7 +103,7 @@ orders: `default` (source ids), `random`, and `hubsort` (high-degree vertices fi
 builds all of them from an edge list or the GAP generator:
 
 ```bash
-graphs/prepare_graph.sh <G> <source> <directed|undirected> [OUT]     # OUT defaults to ./inputs
+graphs/prepare_graph.sh <G> <source> <directed|undirected> [OUT]     # OUT defaults to graphs/
 # -> OUT/<G>/<G>.{default,random,hubsort}.sg, <G>.{default,random,hubsort}.weighted.wsg (NO_WSG=1 skips), logs
 ```
 
@@ -114,21 +115,42 @@ The pipeline is gapbs `converter` (`-s` for undirected) -> IISWC18 `Randomizer -
 patched to `std::sort` and one thread, see `graphs/reorder/README.md`) -> `make_wsg.py --weight 1`. Everything runs on
 one thread, so the output is deterministic.
 
-Graphs used in the current experiments:
+### All lab graphs: `download_graphs.sh`
 
-| Graph | Command | Size (3 orders + wsg) |
-|---|---|---|
-| kron21 | `graphs/prepare_graph.sh kron21 gen:"-g 21" undirected` | 2.3 GB, ~4 min |
-| as-Skitter | `graphs/prepare_graph.sh as-Skitter https://snap.stanford.edu/data/as-skitter.txt.gz undirected` | 1.2 GB |
-| cit-Patents | `graphs/prepare_graph.sh cit-Patents https://snap.stanford.edu/data/cit-Patents.txt.gz directed` | 2.1 GB |
-| sx-stackoverflow | `graphs/prepare_graph.sh sx-stackoverflow https://snap.stanford.edu/data/sx-stackoverflow.txt.gz directed` | 7.2 GB |
-| dbpedia-link | `curl -LO https://konect.cc/files/download.tsv.dbpedia-link.tar.bz2 && tar -xOjf download.tsv.dbpedia-link.tar.bz2 --wildcards '*/out.dbpedia-link' > dbpedia-link.txt && graphs/prepare_graph.sh dbpedia-link dbpedia-link.txt directed` | 11 GB |
+`./download_graphs.sh` holds the list of the 28 graphs in the lab's input directory (name, directed/undirected,
+source) and builds every one that is missing from `graphs/<G>/` (a graph is present when its three `.sg` and three
+`.wsg` files exist). Each missing graph is downloaded into `graphs/<G>/src/`, built with `prepare_graph.sh`, and the
+download is deleted afterwards (`KEEP_SRC=1` keeps it). A failed graph is reported and skipped; rerunning the script
+retries only what is still missing.
 
-kron21 was regenerated with this script and is byte-identical to the lab files (all 3 `.sg` and 3 `.wsg`). The SNAP
-graphs in the lab were built earlier from other copies (SuiteSparse `.mtx`, older reorderer builds): the `default` and
-`random` orders should match, but `hubsort` may order equal-degree vertices differently (not checked byte for byte).
-The lab copies are packed as `<graph>.tar.zst` (all orders) on the lab machine in `adaptive-cache/chtc_pkg/graphs/`;
-unpack with `zstd -dc G.tar.zst | tar -xf -`.
+```bash
+./download_graphs.sh -l                      # list: graph, kind, size, present/missing, source
+./download_graphs.sh -n                      # dry run
+./download_graphs.sh --max-gb 20             # build everything missing that is at most 20 GB
+./download_graphs.sh kron21 dbpedia-link     # only these
+./download_graphs.sh -d /scratch/graphs      # another graph directory (default: graphs/)
+NO_WSG=1 ./download_graphs.sh ...            # .sg only (no sssp inputs)
+```
+
+Sources: SuiteSparse `.mtx` (SNAP group: as-Skitter, cit-Patents, com-LiveJournal, com-Youtube, soc-LiveJournal1,
+sx-stackoverflow, web-BerkStan, web-Google, wiki-topcats; LAW: hollywood-2009, in-2004, indochina-2004; DIMACS10:
+hugebubbles-00020), SNAP text (com-Orkut, soc-Pokec, wiki-Talk, higgs-twitter; friendster with ids compacted in
+order by `graphs/tools/compact_ids`), KONECT (dbpedia-link, flickr-growth), OGB (ogbn-products), WebDataCommons
+2012-08 (pld-arc, sd1-arc), twitter_rv.net (twitter-rv), and generated graphs (kron21 `-g 21`, kron25 `-g 25`,
+urand25 `-u 25`, urand50M = `graphs/tools/gen_uniform 50000000 1000000000`).
+
+All 28 together take about 690 GB; the five big ones (sd1-arc 149, friendster 133, twitter-rv 112, urand50M 74,
+pld-arc 49 GB) are most of it, and their builds need tens of GB of RAM and hours. The five graphs used in the
+current experiments are kron21, as-Skitter, cit-Patents, sx-stackoverflow and dbpedia-link (about 20 GB).
+
+Checked against the lab files: kron21, flickr-growth (KONECT), in-2004 (SuiteSparse LAW; the lab built it from the
+LAW BVGraph instead) and wiki-Talk (SNAP text) come out byte-identical (`.sg` and `.wsg`). web-Google (SuiteSparse):
+`default` and `random` are identical; `hubsort` has the same hub block but places the non-hub vertices differently,
+because the lab's copy of the older SNAP graphs was made with an earlier reorderer build. The other graphs were not
+rebuilt for the check.
+
+The lab copies are also packed as `<graph>.tar.zst` (all orders) in `adaptive-cache/chtc_pkg/graphs/` on the lab
+machine; unpack with `zstd -dc G.tar.zst | tar -xf -`.
 
 `converter` also reads other formats (see `gapbs_magic/converter -h`): e.g. `-f graph.mtx -b out.sg` or `-g 16 -b out.sg`.
 

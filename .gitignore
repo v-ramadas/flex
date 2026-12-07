@@ -11,3 +11,8 @@ env.sh
 graphs/reorder/*/graph-reorderer
 /inputs/
 out/
+/graphs/*/
+!/graphs/reorder/
+!/graphs/tools/
+graphs/tools/compact_ids
+graphs/tools/gen_uniform
