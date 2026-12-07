@@ -8,3 +8,6 @@ chtc/out/
 !/gapbs_magic/LICENSE.txt
 build_logs/
 env.sh
+graphs/reorder/*/graph-reorderer
+/inputs/
+out/

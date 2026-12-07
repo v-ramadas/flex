@@ -3,7 +3,7 @@
 Modified copy of the GAP Benchmark Suite (https://github.com/sbeamer/gapbs, BSD 3-clause, Copyright (c) 2015 The
 Regents of the University of California; see LICENSE.txt). Based on gapbs commit b5e3e19. Changed from upstream:
 bc.cc, bfs.cc, pr_spmv.cc, reader.h (described below); added: pr_spmv_omp.cc, pr_spmv_omp_dyn.cc, sim_api.h. All other
-headers are unmodified upstream files. src/sim_api.h is copied from Sniper (MIT license, src/LICENSE.sim_api.txt).
+files (headers, converter.cc) are unmodified upstream files. src/sim_api.h is copied from Sniper (MIT license, src/LICENSE.sim_api.txt).
 
 Copies of gapbs/src/pr_spmv.cc and pr_spmv_omp.cc with Sniper ROI magic instructions (`SimRoiStart()` /
 `SimRoiEnd()` from snipersim/include/sim_api.h, here src/sim_api.h) added next to the existing `std::fflush(stdout)`

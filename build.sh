@@ -69,6 +69,12 @@ step_gapbs() {
   g++ $f -fopenmp src/bfs.cc             -o bfs_omp
   g++ $f -fopenmp src/bc.cc              -o bc_omp
   g++ $f          src/pr_spmv.cc         -o pr_spmv
+  # graph preparation tools (graphs/prepare_graph.sh): gapbs converter + IISWC18 reorderers, serial builds so the
+  # generated/reordered graphs are reproducible
+  g++ $f          src/converter.cc       -o converter
+  for r in Randomizer HubSort; do
+    (cd "$ROOT/graphs/reorder/$r" && g++ -std=c++11 -O3 -Wall graph-reorderer.cc -o graph-reorderer)
+  done
 }
 
 # env.sh: source it before run-sniper. Paths are relative to env.sh, so the tree can be moved/untarred anywhere.
