@@ -1,0 +1,8 @@
+/flex_snipersim/
+/CacheSim/
+/ChampSim/
+/gapbs_magic/
+chtc/logs/
+chtc/*.tgz
+chtc/*.sif
+chtc/out/

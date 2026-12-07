@@ -1,0 +1,19 @@
+# Build the Apptainer image once:   condor_submit build_image.sub
+# Then:  mv sniper-cachesim.sif /staging/v/vramadas/sniper/
+universe              = vanilla
+executable            = build_image.sh
+transfer_input_files  = sniper-cachesim.def
+transfer_output_files = sniper-cachesim.sif
+should_transfer_files = YES
+when_to_transfer_output = ON_EXIT
+
++IsBuildJob = true
+requirements = (OpSysMajorVer =?= 9)
+
+log    = logs/build_image.log
+output = logs/build_image.out
+error  = logs/build_image.err
+request_cpus   = 4
+request_memory = 8GB
+request_disk   = 16GB
+queue

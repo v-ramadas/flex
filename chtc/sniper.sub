@@ -1,0 +1,20 @@
+# Batch Sniper+CacheSim runs, one per line of runs.txt:  condor_submit sniper.sub
+# graph = file name under /staging/v/vramadas/popt_graphs/<graph dir>/ given as $(gdir)
+universe              = container
+container_image       = osdf:///chtc/staging/v/vramadas/sniper/sniper-cachesim.sif
+executable            = run_sniper_job.sh
+arguments             = $(cfg) $(app) $(graph) $(cores) $(name)
+transfer_input_files  = osdf:///chtc/staging/v/vramadas/sniper/sniper_cachesim_build.tgz, osdf:///chtc/staging/v/vramadas/popt_graphs/$(gdir)/$(graph)
+should_transfer_files = YES
+when_to_transfer_output = ON_EXIT
+transfer_output_files = $(name).tgz
+log    = logs/$(name).log
+output = logs/$(name).out
+error  = logs/$(name).err
+request_cpus   = $(cores)
+request_memory = 32GB
+request_disk   = 20GB
+on_exit_hold = ExitCode =!= 0
+on_exit_hold_reason = strcat("run-sniper exited with ", ExitCode)
+periodic_release = (HoldReasonCode == 13) && (NumHolds < 4) && (time() - EnteredCurrentStatus > 600)
+queue cfg, app, gdir, graph, cores, name from runs.txt

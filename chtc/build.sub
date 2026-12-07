@@ -1,0 +1,19 @@
+# Build Sniper + CacheSim (+ gapbs_magic) inside the container:
+#   ./make_src_tarball.sh && condor_submit build.sub
+# Then:  mv sniper_cachesim_build.tgz /staging/v/vramadas/sniper/
+universe              = container
+container_image       = osdf:///chtc/staging/v/vramadas/sniper/sniper-cachesim.sif
+executable            = build.sh
+transfer_input_files  = acache_src.tgz
+transfer_output_files = sniper_cachesim_build.tgz, build_logs.tgz
+should_transfer_files = YES
+when_to_transfer_output = ON_EXIT_OR_EVICT
+
+log    = logs/build.log
+output = logs/build.out
+error  = logs/build.err
+request_cpus   = 16
+request_memory = 32GB
+request_disk   = 40GB
+on_exit_hold = ExitCode =!= 0
+queue

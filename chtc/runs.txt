@@ -1,0 +1,2 @@
+cs_srrip64_16m_gdram, pr_spmv_omp_dyn, kron21, kron21.default.sg, 8, kron21_def_srrip64_16m
+cs_phru8_16m_gdram,   pr_spmv_omp_dyn, kron21, kron21.default.sg, 8, kron21_def_phru8_16m
