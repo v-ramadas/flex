@@ -4,8 +4,11 @@
 # unless NO_WSG=1). Missing graphs are downloaded into <DIR>/<G>/src/ and built with graphs/prepare_graph.sh; the
 # raw download is deleted after a successful build (KEEP_SRC=1 keeps it). A failed graph is reported and skipped.
 #
-#   ./download_graphs.sh [-d DIR] [--max-gb N] [-n] [-l] [graph ...]
+#   ./download_graphs.sh [-d DIR] [-j N] [--max-gb N] [-n] [-l] [graph ...]
 #     -d DIR       graph directory (default: graphs/ next to this script)
+#     -j N         build up to N graphs at once (default 1). With N > 1 each graph's output goes to
+#                  <DIR>/<G>/download.log and the terminal shows only start / OK / FAILED lines. Each build is
+#                  single-threaded but the large graphs need tens of GB of RAM each: size N to the machine.
 #     --max-gb N   skip graphs whose built files exceed N GB (sizes in the list: 3 orders .sg + .wsg)
 #     -n           dry run: print what would be built
 #     -l           list the graphs with their source and status, then exit
@@ -15,14 +18,16 @@
 # urand50M / friendster helper tools (built on first use into graphs/tools/). All builds run single-threaded.
 set -euo pipefail
 ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
-DIR=$ROOT/graphs MAXGB=0 DRY=0 LIST=0 ONLY=()
+DIR=$ROOT/graphs MAXGB=0 DRY=0 LIST=0 JOBS=1 ONLY=()
 while [ $# -gt 0 ]; do
   case $1 in
     -d) DIR=$(mkdir -p "$2" && cd "$2" && pwd); shift 2 ;;
+    -j) JOBS=$2; shift 2 ;;
+    -j[0-9]*) JOBS=${1#-j}; shift ;;
     --max-gb) MAXGB=$2; shift 2 ;;
     -n) DRY=1; shift ;;
     -l) LIST=1; shift ;;
-    -h|--help) sed -n '2,15p' "$0"; exit 0 ;;
+    -h|--help) sed -n '2,18p' "$0"; exit 0 ;;
     *) ONLY+=("$1"); shift ;;
   esac
 done
@@ -120,16 +125,33 @@ if [ $LIST = 1 ]; then
 fi
 
 [ -x "$ROOT/gapbs/converter" ] || { echo "run ./build.sh gapbs first (converter, reorderers)"; exit 1; }
-todo=() failed=()
+[[ "$JOBS" =~ ^[1-9][0-9]*$ ]] || { echo "-j needs a positive integer"; exit 1; }
+STATUS=$(mktemp -d); trap 'rm -rf "$STATUS"' EXIT
+# one_graph <G> <kind> <GB> <method> <arg>: build one graph, record OK/FAILED in $STATUS
+one_graph() {
+  local G=$1 GB=$3 M=$4 A=$5 out=""
+  log "$G: missing, building (~${GB} GB) from $M $A"
+  if [ "$JOBS" -gt 1 ]; then mkdir -p "$DIR/$G"; out=$DIR/$G/download.log; fi
+  if ( build "$G" "$2" "$M" "$A" ) > "${out:-/dev/stdout}" 2>&1 < /dev/null; then
+    log "$G: OK"; touch "$STATUS/$G.ok"
+  else
+    log "$G: FAILED (download kept in $DIR/$G/src${out:+; log: $out})"; touch "$STATUS/$G.failed"
+  fi
+}
+todo=()
 while read -r G KIND GB M A; do
   if [ ${#ONLY[@]} -gt 0 ] && [[ ! " ${ONLY[*]} " == *" $G "* ]]; then continue; fi
   if present "$G"; then log "$G: present"; continue; fi
   if [ "$MAXGB" -gt 0 ] && [ "$GB" -gt "$MAXGB" ]; then log "$G: missing, skipped (${GB} GB > --max-gb $MAXGB)"; continue; fi
   todo+=("$G")
   if [ $DRY = 1 ]; then log "$G: missing, would build (~${GB} GB) from $M $A"; continue; fi
-  log "$G: missing, building (~${GB} GB) from $M $A"
-  if ( build "$G" "$KIND" "$M" "$A" ); then log "$G: OK"; else log "$G: FAILED (download kept in $DIR/$G/src)"; failed+=("$G"); fi
+  if [ "$JOBS" = 1 ]; then one_graph "$G" "$KIND" "$GB" "$M" "$A"; continue; fi
+  while [ "$(jobs -rp | wc -l)" -ge "$JOBS" ]; do wait -n || true; done
+  one_graph "$G" "$KIND" "$GB" "$M" "$A" &
 done <<< "$GRAPHS"
+wait
 for G in "${ONLY[@]}"; do grep -q "^$G " <<< "$GRAPHS" || echo "not in the list: $G"; done
-log "done: ${#todo[@]} missing, ${#failed[@]} failed${failed:+ (${failed[*]})}"
-[ ${#failed[@]} -eq 0 ]
+failed=$(cd "$STATUS" && ls -- *.failed 2>/dev/null | sed 's/\.failed$//' | tr '\n' ' ' || true)
+nfail=$(wc -w <<< "$failed")
+log "done: ${#todo[@]} missing, $nfail failed${failed:+ ($failed)}"
+[ "$nfail" -eq 0 ]

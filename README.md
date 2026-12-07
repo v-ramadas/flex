@@ -130,6 +130,7 @@ retries only what is still missing.
 ./download_graphs.sh -l                      # list: graph, kind, size, present/missing, source
 ./download_graphs.sh -n                      # dry run
 ./download_graphs.sh --max-gb 20             # build everything missing that is at most 20 GB
+./download_graphs.sh -j 4 --max-gb 20        # 4 graphs at once (logs in graphs/<G>/download.log); mind RAM
 ./download_graphs.sh kron21 dbpedia-link     # only these
 ./download_graphs.sh -d /scratch/graphs      # another graph directory (default: graphs/)
 NO_WSG=1 ./download_graphs.sh ...            # .sg only (no sssp inputs)
