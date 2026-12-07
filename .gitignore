@@ -1,8 +1,8 @@
-/flex_snipersim/
-/CacheSim/
-/ChampSim/
-/gapbs_magic/
 chtc/logs/
 chtc/*.tgz
 chtc/*.sif
 chtc/out/
+/gapbs_magic/*
+!/gapbs_magic/src/
+build_logs/
+env.sh

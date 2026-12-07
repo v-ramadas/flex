@@ -1,0 +1,12 @@
+[submodule "CacheSim"]
+	path = CacheSim
+	url = https://github.com/v-ramadas/CacheSim.git
+	branch = multicore
+[submodule "flex_snipersim"]
+	path = flex_snipersim
+	url = https://github.com/v-ramadas/snipersim.git
+	branch = cachesim-integration
+[submodule "ChampSim"]
+	path = ChampSim
+	url = https://github.com/v-ramadas/ChampSim.git
+	branch = adaptive-block-size

@@ -5,8 +5,8 @@ CFG=$1; APP=$2; GRAPH=$3; N=$4; NAME=$5
 TOP=$PWD
 ROOT=$TOP/acache
 tar xzf sniper_cachesim_build.tgz
-export SNIPER_DEPS_CACHE=$ROOT/flex_snipersim/deps_cache CACHESIM_DIR=$ROOT/CacheSim \
-       SNIPER_SIM_LD_LIBRARY_PATH=$ROOT/CacheSim/bin_lib OMP_NUM_THREADS=$N
+source $ROOT/env.sh
+export OMP_NUM_THREADS=$N
 case "$GRAPH" in
   -g*) INPUT=(-g "${GRAPH#-g}") ;;
   *)   INPUT=(-f "$TOP/$GRAPH") ;;
