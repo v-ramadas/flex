@@ -134,9 +134,9 @@ NO_WSG=1 ./download_graphs.sh ...            # .sg only (no sssp inputs)
 
 Sources: SuiteSparse `.mtx` (SNAP group: as-Skitter, cit-Patents, com-LiveJournal, com-Youtube, soc-LiveJournal1,
 sx-stackoverflow, web-BerkStan, web-Google, wiki-topcats; LAW: hollywood-2009, in-2004, indochina-2004; DIMACS10:
-hugebubbles-00020), SNAP text (com-Orkut, soc-Pokec, wiki-Talk, higgs-twitter; friendster with ids compacted in
+hugebubbles-00020; GAP: twitter-rv = `GAP/GAP-twitter`, GAP's Twitter graph with the original ids), SNAP text (com-Orkut, soc-Pokec, wiki-Talk, higgs-twitter; friendster with ids compacted in
 order by `graphs/tools/compact_ids`), KONECT (dbpedia-link, flickr-growth), OGB (ogbn-products), WebDataCommons
-2012-08 (pld-arc, sd1-arc), twitter_rv.net (twitter-rv), and generated graphs (kron21 `-g 21`, kron25 `-g 25`,
+2012-08 (pld-arc, sd1-arc), and generated graphs (kron21 `-g 21`, kron25 `-g 25`,
 urand25 `-u 25`, urand50M = `graphs/tools/gen_uniform 50000000 1000000000`).
 
 All 28 together take about 690 GB; the five big ones (sd1-arc 149, friendster 133, twitter-rv 112, urand50M 74,

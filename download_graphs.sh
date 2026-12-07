@@ -30,11 +30,12 @@ PREP=$ROOT/graphs/prepare_graph.sh TOOLS=$ROOT/graphs/tools
 SS=https://sparse.tamu.edu/MM
 SNAP=https://snap.stanford.edu/data
 WDC=http://data.dws.informatik.uni-mannheim.de/hyperlinkgraph/2012-08
-TW=https://github.com/ANLAB-KAIST/traces/releases/download/twitter_rv.net
 
 # name  kind  GB  method  argument
+# twitter-rv = GAP's Twitter graph (Kwak et al. WWW'10 twitter_rv.net, original ids): SuiteSparse GAP/GAP-twitter, a
+# weighted .mtx whose weights the converter ignores (the original KAIST link is gone).
 #   gen <converter args> | url <edge list or .mtx URL> | ss <SuiteSparse group/name> | konect <name>
-#   | ogb <zip URL> | twitter - | uniform "<n> <m>" | compact <URL> (ids compacted, order kept)
+#   | ogb <zip URL> | uniform "<n> <m>" | compact <URL> (ids compacted, order kept)
 GRAPHS=$(cat <<'EOF'
 as-Skitter        undirected   1 ss      SNAP/as-Skitter
 cit-Patents       directed     2 ss      SNAP/cit-Patents
@@ -57,7 +58,7 @@ sd1-arc           directed   149 url     WDC_URL/sd1-arc.gz
 soc-LiveJournal1  directed     5 ss      SNAP/soc-LiveJournal1
 soc-Pokec         directed     2 url     SNAP_URL/soc-pokec-relationships.txt.gz
 sx-stackoverflow  directed     3 ss      SNAP/sx-stackoverflow
-twitter-rv        directed   112 twitter -
+twitter-rv        directed   112 ss      GAP/GAP-twitter
 urand25           undirected  40 gen     -u 25
 urand50M          undirected  74 uniform 50000000 1000000000
 web-BerkStan      directed     1 ss      SNAP/web-BerkStan
@@ -100,8 +101,6 @@ build() {
              SRC=$S/$G.txt
              if [ ! -s "$SRC" ]; then local z=$S/$(basename "$A")
                unzip -p "$z" "$(unzip -Z1 "$z" | grep 'raw/edge.csv.gz$')" | zcat | tr ',' ' ' > "$SRC"; fi ;;
-    twitter) local i; for i in 00 01 02 03; do fetch "$TW/twitter_rv.net.$i.gz" "$S/twitter_rv.net.$i.gz"; done
-             SRC=$S/$G.txt; [ -s "$SRC" ] || zcat "$S"/twitter_rv.net.0[0-3].gz > "$SRC" ;;
     uniform) SRC=$S/$G.el; [ -s "$SRC" ] || { log "  generate uniform $A"; "$(tool gen_uniform)" $A > "$SRC"; } ;;
     compact) local f=$S/$(basename "$A"); fetch "$A" "$f"
              SRC=$S/$G.el; [ -s "$SRC" ] || { log "  compact ids"; "$(tool compact_ids)" zcat "$f" > "$SRC"; } ;;
