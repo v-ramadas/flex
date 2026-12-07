@@ -3,7 +3,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 git submodule update --init CacheSim flex_snipersim ChampSim
-[ -d gapbs_magic/src ] || echo "note: gapbs_magic/src missing (copy it from the lab machine)"
+[ -d gapbs_magic/src ] || echo "note: gapbs_magic/src missing (missing from the checkout)"
 cd ..
 tar czf acache/chtc/acache_src.tgz --exclude='acache/chtc/*.tgz' --exclude='acache/chtc/*.sif' \
     --exclude='acache/chtc/logs' --exclude='acache/build_logs' acache

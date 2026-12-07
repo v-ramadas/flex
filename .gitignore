@@ -4,5 +4,7 @@ chtc/*.sif
 chtc/out/
 /gapbs_magic/*
 !/gapbs_magic/src/
+!/gapbs_magic/README.md
+!/gapbs_magic/LICENSE.txt
 build_logs/
 env.sh

@@ -57,7 +57,7 @@ step_sniper() {
 }
 
 step_gapbs() {
-  if [ ! -d "$ROOT/gapbs_magic/src" ]; then log "gapbs: no gapbs_magic/src (copy it from the lab machine); skipping"; return; fi
+  if [ ! -d "$ROOT/gapbs_magic/src" ]; then log "gapbs: no gapbs_magic/src (missing from the checkout); skipping"; return; fi
   cd "$ROOT/gapbs_magic"
   local f="-std=c++11 -Wall -O3"
   log "gapbs"

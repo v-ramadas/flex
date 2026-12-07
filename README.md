@@ -22,7 +22,7 @@ build script and CHTC job files.
 | `CacheSim/` | submodule [v-ramadas/CacheSim](https://github.com/v-ramadas/CacheSim): cache/DRAM simulator, built into `CacheSim/bin_lib/libcachesim_embed.so` | `multicore` |
 | `flex_snipersim/` | submodule [v-ramadas/snipersim](https://github.com/v-ramadas/snipersim): Sniper 9.0 fork with the `cachesim` memory manager, MSHR model and `cs_*.cfg` configs | `cachesim-integration` |
 | `ChampSim/` | submodule [v-ramadas/ChampSim](https://github.com/v-ramadas/ChampSim): build-only. CacheSim compiles its trace reader and links its vcpkg libs from `../ChampSim` | `adaptive-block-size` |
-| `gapbs_magic/src/` | GAP sources with Sniper ROI magic (not in git yet: copy from the lab machine) | |
+| `gapbs_magic/src/` | GAP sources with Sniper ROI magic (modified copy of [gapbs](https://github.com/sbeamer/gapbs), BSD 3-clause); binaries are built by `build.sh gapbs` | |
 | `build.sh` | builds the submodules in order and links Sniper against CacheSim | |
 | `env.sh` | written by `build.sh`; source before `run-sniper` | |
 | `chtc/` | Apptainer image definition and HTCondor jobs (image build, build, smoke test, batch runs) | |
@@ -78,3 +78,9 @@ Run these from `chtc/`. Large files live in `/staging/v/vramadas/sniper/`, and g
 3. **Smoke test:** `condor_submit smoke.sub` (synthetic Kronecker 2^16, 4 cores, a few minutes).
 4. **Runs:** edit `runs.txt` (`cfg, app, graph dir, graph file, cores, name`), then `condor_submit sniper.sub`.
    Tune `request_memory` from the first job's `MemoryUsage`.
+
+## License
+
+BSD 3-clause (`LICENSE`). Submodules keep their own licenses: CacheSim BSD 3-clause, ChampSim Apache 2.0,
+snipersim MIT (see also its `LICENSE.academic`). `gapbs_magic/` is a modified copy of gapbs (BSD 3-clause,
+`gapbs_magic/LICENSE.txt`); `gapbs_magic/src/sim_api.h` is from Sniper (MIT, `gapbs_magic/src/LICENSE.sim_api.txt`).

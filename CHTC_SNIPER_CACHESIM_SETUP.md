@@ -39,7 +39,7 @@ git clone -b adaptive-block-size  https://github.com/v-ramadas/ChampSim.git Cham
 
 | Item | Lab path | Size | Notes |
 |---|---|---|---|
-| GAP sources with ROI magic | `adaptive-cache/gapbs_magic/` (`src/`, `README.md`) | small | Not version controlled. Copy `src/` and rebuild (section 3.4). Includes the `reader.h` fix that avoids a Sniper pre-ROI deadlock on large directed graphs. **Consider pushing it to a repo first (user's call).** |
+| GAP sources with ROI magic | `adaptive-cache/gapbs_magic/` (`src/`, `README.md`) | small | In this repo (`gapbs_magic/`); rebuild (section 3.4). Includes the `reader.h` fix that avoids a Sniper pre-ROI deadlock on large directed graphs. |
 | Graph inputs (`.sg`) | `adaptive-cache/gapbs_traces/inputs/<graph>/<graph>.<order>.sg` | kron21 0.27 GB; dbpedia-link 1.38 GB per order | Orders: `default`, `random`, `hubsort`. Too big for the CHTC home transfer: use `/staging` (section 5). |
 | Sniper dependency cache (optional) | `adaptive-cache/flex_snipersim/deps_cache/` | 332 MB | SDE 10.13.1, Pin, XED, mbuild, pinplay-tools, McPAT. Copying it avoids re-downloading (the SDE download is from Intel). Otherwise `make` fetches it (needs outbound internet). |
 
@@ -114,7 +114,7 @@ ls -l lib/sniper            # symlink -> build/default/lib/sniper
 ### 3.4 Workload binaries (`gapbs_magic`)
 
 ```bash
-cd $ROOT/gapbs_magic          # copied from the lab machine (src/)
+cd $ROOT/gapbs_magic          # in this repo (src/)
 g++ -std=c++11 -Wall -O3 -fopenmp src/pr_spmv_omp_dyn.cc -o pr_spmv_omp_dyn   # PageRank pull, schedule(dynamic,16384) - used for dbpedia
 g++ -std=c++11 -Wall -O3 -fopenmp src/pr_spmv_omp.cc     -o pr_spmv_omp
 g++ -std=c++11 -Wall -O3 -fopenmp src/bfs.cc              -o bfs_omp
@@ -276,7 +276,7 @@ tarball to `/staging`.
 ## 7. Checklist for the agent
 
 1. [ ] Container image built (section 2) and accessible from CHTC.
-2. [ ] Repos cloned at the listed commits; `gapbs_magic/src`, graphs and (optionally) `deps_cache` copied from the lab machine.
+2. [ ] Repos cloned at the listed commits; graphs and (optionally) `deps_cache` copied from the lab machine.
 3. [ ] ChampSim vcpkg libs installed; `CacheSim/bin_lib/libcachesim_embed.so` built.
 4. [ ] Sniper built with `CMAKE_ARGS=-DCACHESIM_BIN_DIR=...`; `flex_snipersim/lib/sniper` exists.
 5. [ ] gapbs_magic binaries built.
