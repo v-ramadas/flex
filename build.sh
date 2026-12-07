@@ -15,6 +15,9 @@ STEPS=("$@")
 [ ${#STEPS[@]} -eq 0 ] && STEPS=(submodules champsim cachesim sniper gapbs env)
 
 export SNIPER_DEPS_CACHE=${SNIPER_DEPS_CACHE:-$ROOT/flex_snipersim/deps_cache}
+# CMake >= 4 rejects projects with cmake_minimum_required < 3.5 (vcpkg's bzip2 port, possibly Sniper deps);
+# this lets them configure with the old policies. Ignored by CMake 3.x.
+export CMAKE_POLICY_VERSION_MINIMUM=${CMAKE_POLICY_VERSION_MINIMUM:-3.5}
 CACHESIM_LIB_DIR=$ROOT/CacheSim/bin_lib
 LOGS=$ROOT/build_logs
 mkdir -p "$LOGS"

@@ -42,6 +42,9 @@ sudo apt-get install -y --no-install-recommends \
     libboost-dev libsqlite3-dev zlib1g-dev libbz2-dev liblzma-dev libglib2.0-dev libpixman-1-dev libfdt-dev
 ```
 
+CMake 3.x or 4.x: with CMake >= 4, `build.sh` sets `CMAKE_POLICY_VERSION_MINIMUM=3.5` (vcpkg's bzip2 port declares
+an older minimum; export it yourself when running `vcpkg install` by hand).
+
 The build needs internet access (vcpkg packages; SDE/Pin/XED unless `SNIPER_DEPS_CACHE` points at a copy of an
 existing `flex_snipersim/deps_cache`). Running Sniper needs ptrace of child processes (Pin), so in a container check
 that seccomp/`kernel.yama.ptrace_scope` allow it. On CHTC, build inside the container from `chtc/sniper-cachesim.def`,
