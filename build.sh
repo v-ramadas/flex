@@ -26,7 +26,10 @@ run() { local name=$1; shift; log "$name (log: $LOGS/$name.log)"
 step_submodules() {
   cd "$ROOT"
   log "submodules"
-  git submodule update --init CacheSim flex_snipersim ChampSim
+  # --remote: check out the tip of each submodule's branch in .gitmodules (CacheSim multicore,
+  # flex_snipersim cachesim-integration, ChampSim adaptive-block-size), not the commit recorded in flex.
+  git submodule update --init --remote CacheSim flex_snipersim ChampSim
+  git submodule status
   git -C ChampSim submodule update --init vcpkg
 }
 

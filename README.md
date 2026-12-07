@@ -12,7 +12,8 @@ run-sniper -> sniper (links libcachesim_embed.so) + SDE/Pin frontend -> gapbs_ma
                          \-> CacheSim configs (CacheSim/configs/*.yaml), Sniper configs (flex_snipersim/config/cs_*.cfg)
 ```
 
-This repo holds no simulator code. It pins compatible versions of the simulators as submodules and provides the
+This repo holds no simulator code. It tracks the simulators as submodules (`build.sh` checks out the tip of each
+branch listed below, not the commit recorded here, so flex needs no commit when a submodule moves) and provides the
 build script and CHTC job files.
 
 ## Layout
@@ -43,7 +44,7 @@ The steps are:
 
 | Step | Output |
 |---|---|
-| `submodules` | checks out the submodules and ChampSim's `vcpkg` |
+| `submodules` | checks out the tip of each submodule's branch (`git submodule update --remote`) and ChampSim's `vcpkg` |
 | `champsim` | `ChampSim/vcpkg_installed/` (fmt, CLI11, lzma, bz2, zlib) |
 | `cachesim` | `CacheSim/bin_lib/libcachesim_embed.so`, `CacheSim/bin/cachesim_multi` |
 | `sniper` | `flex_snipersim/lib/sniper`, linked against the `.so` above (checked with `ldd`) |
