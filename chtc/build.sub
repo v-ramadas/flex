@@ -1,4 +1,4 @@
-# Build Sniper + CacheSim (+ gapbs_magic) inside the container:
+# Build Sniper + CacheSim (+ gapbs) inside the container:
 #   ./make_src_tarball.sh && condor_submit build.sub
 # Then:  mv sniper_cachesim_build.tgz /staging/v/vramadas/sniper/
 universe              = container

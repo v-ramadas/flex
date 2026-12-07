@@ -9,6 +9,6 @@ cd acache
 ./build.sh -j "$(nproc)" champsim cachesim sniper gapbs env
 cd $TOP
 PKG=(acache/env.sh acache/flex_snipersim acache/CacheSim/bin_lib acache/CacheSim/bin acache/CacheSim/configs)
-[ -d acache/gapbs_magic ] && PKG+=(acache/gapbs_magic)
+[ -d acache/gapbs ] && PKG+=(acache/gapbs)
 tar czf sniper_cachesim_build.tgz --exclude='*.o' --exclude='CMakeFiles' --exclude='.git' "${PKG[@]}"
 ls -lh sniper_cachesim_build.tgz

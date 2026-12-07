@@ -12,7 +12,7 @@ case "$GRAPH" in
   *)   INPUT=(-f "$TOP/$GRAPH") ;;
 esac
 $ROOT/flex_snipersim/run-sniper --roi --no-cache-warming -n $N -c $CFG -d $TOP/out/$NAME -- \
-    $ROOT/gapbs_magic/$APP "${INPUT[@]}" -n 1 -i 1 > $NAME.runlog 2>&1
+    $ROOT/gapbs/$APP "${INPUT[@]}" -n 1 -i 1 > $NAME.runlog 2>&1
 RC=$?
 grep -h "Time (ns)" out/$NAME/simulation/sim.out 2>/dev/null || true
 tar czf $NAME.tgz out/$NAME $NAME.runlog

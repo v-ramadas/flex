@@ -63,8 +63,8 @@ step_sniper() {
 }
 
 step_gapbs() {
-  if [ ! -d "$ROOT/gapbs_magic/src" ]; then log "gapbs: no gapbs_magic/src (missing from the checkout); skipping"; return; fi
-  cd "$ROOT/gapbs_magic"
+  if [ ! -d "$ROOT/gapbs/src" ]; then log "gapbs: no gapbs/src (missing from the checkout); skipping"; return; fi
+  cd "$ROOT/gapbs"
   local f="-std=c++11 -Wall -O3"
   log "gapbs"
   g++ $f -fopenmp src/pr_spmv_omp_dyn.cc -o pr_spmv_omp_dyn

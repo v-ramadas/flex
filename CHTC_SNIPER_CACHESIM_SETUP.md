@@ -7,10 +7,10 @@ gcc 11.4, CMake 4.x, Python 3.10). Everything below was verified there; items ma
 
 Sniper 9.0 (fork) simulates the cores; its cache hierarchy and DRAM are replaced by CacheSim, loaded as a shared
 library (`libcachesim_embed.so`) through `caching_protocol/type = cachesim`. Workloads are GAP benchmark binaries
-with Sniper ROI magic instructions (`gapbs_magic/`), reading `.sg` graph files.
+with Sniper ROI magic instructions (`gapbs/`), reading `.sg` graph files.
 
 ```
-run-sniper (Python) -> sniper (C++, links libcachesim_embed.so) + SDE/Pin frontend -> gapbs_magic/<app> -f <graph>.sg
+run-sniper (Python) -> sniper (C++, links libcachesim_embed.so) + SDE/Pin frontend -> gapbs/<app> -f <graph>.sg
                                      \-> CacheSim configs (CACHESIM_DIR/configs/*.yaml)
 ```
 
@@ -39,7 +39,7 @@ git clone -b adaptive-block-size  https://github.com/v-ramadas/ChampSim.git Cham
 
 | Item | Lab path | Size | Notes |
 |---|---|---|---|
-| GAP sources with ROI magic | `adaptive-cache/gapbs_magic/` (`src/`, `README.md`) | small | In this repo (`gapbs_magic/`); rebuild (section 3.4). Includes the `reader.h` fix that avoids a Sniper pre-ROI deadlock on large directed graphs. |
+| GAP sources with ROI magic | `gapbs/` in flex (lab: `adaptive-cache/gapbs/`) | small | In this repo (`gapbs/`); rebuild (section 3.4). Includes the `reader.h` fix that avoids a Sniper pre-ROI deadlock on large directed graphs. |
 | Graph inputs (`.sg`) | `adaptive-cache/gapbs_traces/inputs/<graph>/<graph>.<order>.sg` | kron21 0.27 GB; dbpedia-link 1.38 GB per order | Orders: `default`, `random`, `hubsort`. Too big for the CHTC home transfer: use `/staging` (section 5). |
 | Sniper dependency cache (optional) | `adaptive-cache/flex_snipersim/deps_cache/` | 332 MB | SDE 10.13.1, Pin, XED, mbuild, pinplay-tools, McPAT. Copying it avoids re-downloading (the SDE download is from Intel). Otherwise `make` fetches it (needs outbound internet). |
 
@@ -111,10 +111,10 @@ ls -l lib/sniper            # symlink -> build/default/lib/sniper
 - The fork's `deps/sniper-deps` already has the Python 3.10 tar-extraction fix (SDE's relative symlinks).
 - Build failures: read `build.log`; typical causes are a missing `-dev` package or no internet for the dep fetch.
 
-### 3.4 Workload binaries (`gapbs_magic`)
+### 3.4 Workload binaries (`gapbs`)
 
 ```bash
-cd $ROOT/gapbs_magic          # in this repo (src/)
+cd $ROOT/gapbs          # in this repo (src/)
 g++ -std=c++11 -Wall -O3 -fopenmp src/pr_spmv_omp_dyn.cc -o pr_spmv_omp_dyn   # PageRank pull, schedule(dynamic,16384) - used for dbpedia
 g++ -std=c++11 -Wall -O3 -fopenmp src/pr_spmv_omp.cc     -o pr_spmv_omp
 g++ -std=c++11 -Wall -O3 -fopenmp src/bfs.cc              -o bfs_omp
@@ -128,7 +128,7 @@ g++ -std=c++11 -Wall -O3          src/pr_spmv.cc          -o pr_spmv
 
 ```bash
 cd $ROOT/..
-tar czf sniper_cachesim_build.tgz acache/flex_snipersim acache/CacheSim/bin_lib acache/CacheSim/configs acache/gapbs_magic
+tar czf sniper_cachesim_build.tgz acache/flex_snipersim acache/CacheSim/bin_lib acache/CacheSim/configs acache/gapbs
 # (exclude flex_snipersim/build/*/ intermediate objects if size matters: keep build/default/lib, lib/, deps_cache/, run-sniper, config/, tools/, scripts/, sift/, include/)
 ```
 
@@ -149,7 +149,7 @@ export OMP_NUM_THREADS=8                                   # = -n (simulated cor
 
 ```bash
 $ROOT/flex_snipersim/run-sniper --roi --no-cache-warming -n 8 -c cs_phru8_16m_gdram -d $OUT/<run_name> -- \
-    $ROOT/gapbs_magic/pr_spmv_omp_dyn -f $GRAPHS/dbpedia-link/dbpedia-link.default.sg -n 1 -i 1
+    $ROOT/gapbs/pr_spmv_omp_dyn -f $GRAPHS/dbpedia-link/dbpedia-link.default.sg -n 1 -i 1
 ```
 
 - **Always** `--roi` (ROI from the magic instructions) and `--no-cache-warming` (CacheSim only sees accesses
@@ -179,7 +179,7 @@ ROI time: `grep "Time (ns)" simulation/sim.out`. MSHR stats are in `sim.stats.sq
 
 ```bash
 $ROOT/flex_snipersim/run-sniper --roi --no-cache-warming -n 4 -c cachesim_fastnh -d $OUT/smoke -- \
-    $ROOT/gapbs_magic/pr_spmv_omp -g 16 -n 1 -i 1          # synthetic Kronecker 2^16, no input file needed
+    $ROOT/gapbs/pr_spmv_omp -g 16 -n 1 -i 1          # synthetic Kronecker 2^16, no input file needed
 grep "Time (ns)" $OUT/smoke/simulation/sim.out && head $OUT/smoke/cachesim.out
 ```
 
@@ -221,7 +221,7 @@ tar xzf sniper_cachesim_build.tgz                       # -> acache/...
 export SNIPER_DEPS_CACHE=$ROOT/flex_snipersim/deps_cache CACHESIM_DIR=$ROOT/CacheSim \
        SNIPER_SIM_LD_LIBRARY_PATH=$ROOT/CacheSim/bin_lib OMP_NUM_THREADS=$N
 $ROOT/flex_snipersim/run-sniper --roi --no-cache-warming -n $N -c $CFG -d $PWD/out/$NAME -- \
-    $ROOT/gapbs_magic/$APP -f $PWD/$GRAPH -n 1 -i 1 > $NAME.runlog 2>&1 || true
+    $ROOT/gapbs/$APP -f $PWD/$GRAPH -n 1 -i 1 > $NAME.runlog 2>&1 || true
 tar czf $NAME.tgz out/$NAME $NAME.runlog              # returned to the submit node
 ```
 
@@ -264,7 +264,7 @@ tarball to `/staging`.
    (4.4) catches this. On the lab machine gdb-attach is blocked but Pin works (parent-child tracing is allowed with
    ptrace_scope=1).
 2. **Deadlock before ROI on large directed graphs** ("No threads running... Application has deadlocked"): use the
-   `gapbs_magic` binaries (their `reader.h` reads the whole graph before the first OpenMP region), not stock gapbs.
+   flex `gapbs/` binaries (their `reader.h` reads the whole graph before the first OpenMP region), not upstream gapbs.
 3. **Library mismatch**: the sniper binary must run with the `libcachesim_embed.so` it was built against; always set
    `SNIPER_SIM_LD_LIBRARY_PATH`. Rebuild both after changing CacheSim headers.
 4. **Determinism**: 8-thread Sniper runs vary by ~1% run to run; repeat runs for error bars.
@@ -279,7 +279,7 @@ tarball to `/staging`.
 2. [ ] Repos cloned at the listed commits; graphs and (optionally) `deps_cache` copied from the lab machine.
 3. [ ] ChampSim vcpkg libs installed; `CacheSim/bin_lib/libcachesim_embed.so` built.
 4. [ ] Sniper built with `CMAKE_ARGS=-DCACHESIM_BIN_DIR=...`; `flex_snipersim/lib/sniper` exists.
-5. [ ] gapbs_magic binaries built.
+5. [ ] gapbs binaries built.
 6. [ ] Smoke test passes in an interactive CHTC job (prints ROI time; `cachesim.out` present).
 7. [ ] One dbpedia-link run reproduces the lab number within ~1% (e.g. `cs_phru8_16m_gdram`, default order:
        ROI ~167 ms; `cs_srrip64_16m_gdram`: ~194 ms).

@@ -1,4 +1,6 @@
-# gapbs_magic
+# gapbs (flex)
+
+GAP benchmark sources with Sniper ROI magic. Called `gapbs_magic` in the lab tree and in older notes.
 
 Modified copy of the GAP Benchmark Suite (https://github.com/sbeamer/gapbs, BSD 3-clause, Copyright (c) 2015 The
 Regents of the University of California; see LICENSE.txt). Based on gapbs commit b5e3e19. Changed from upstream:
@@ -15,7 +17,7 @@ Build (same flags as gapbs/, which reproduce gapbs/pr_spmv and gapbs/pr_spmv_omp
 
 Trace / simulate with the ROI from the magic instructions instead of offsets:
     pin -t pin/pin/obj-intel64/gap_roi_tracer_mt.so -roiMagic 1 ...   (no -roiStart/-roiEnd)
-    cachesim_multi --trace-format pin --pin-roi magic --pin-cmd "gapbs_magic/pr_spmv_omp ..."
+    cachesim_multi --trace-format pin --pin-roi magic --pin-cmd "gapbs/pr_spmv_omp ..."
 
 Also bfs.cc / bc.cc (2026-11-16) with the same markers next to gen_traces.sh's fflush ROI markers (bfs: the whole
 traversal; bc: the backward sweep, trace iteration 0 with -roiOnce 1), built OpenMP:

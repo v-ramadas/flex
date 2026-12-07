@@ -119,7 +119,7 @@ if [ $LIST = 1 ]; then
   exit 0
 fi
 
-[ -x "$ROOT/gapbs_magic/converter" ] || { echo "run ./build.sh gapbs first (converter, reorderers)"; exit 1; }
+[ -x "$ROOT/gapbs/converter" ] || { echo "run ./build.sh gapbs first (converter, reorderers)"; exit 1; }
 todo=() failed=()
 while read -r G KIND GB M A; do
   if [ ${#ONLY[@]} -gt 0 ] && [[ ! " ${ONLY[*]} " == *" $G "* ]]; then continue; fi

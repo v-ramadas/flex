@@ -5,10 +5,10 @@ hierarchy and DRAM model, running GAP graph workloads, built and run on CHTC (HT
 
 Sniper simulates the cores. Its own caches and DRAM are replaced by CacheSim, which is built as a shared library
 (`libcachesim_embed.so`) and loaded through `caching_protocol/type = cachesim`. The workloads are GAP benchmark
-binaries with Sniper ROI magic instructions (`gapbs_magic/`), reading `.sg` graph files.
+binaries with Sniper ROI magic instructions (`gapbs/`), reading `.sg` graph files.
 
 ```
-run-sniper -> sniper (links libcachesim_embed.so) + SDE/Pin frontend -> gapbs_magic/<app> -f <graph>.sg
+run-sniper -> sniper (links libcachesim_embed.so) + SDE/Pin frontend -> gapbs/<app> -f <graph>.sg
                          \-> CacheSim configs (CacheSim/configs/*.yaml), Sniper configs (flex_snipersim/config/cs_*.cfg)
 ```
 
@@ -23,7 +23,7 @@ build script and CHTC job files.
 | `CacheSim/` | submodule [v-ramadas/CacheSim](https://github.com/v-ramadas/CacheSim): cache/DRAM simulator, built into `CacheSim/bin_lib/libcachesim_embed.so` | `multicore` |
 | `flex_snipersim/` | submodule [v-ramadas/snipersim](https://github.com/v-ramadas/snipersim): Sniper 9.0 fork with the `cachesim` memory manager, MSHR model and `cs_*.cfg` configs | `cachesim-integration` |
 | `ChampSim/` | submodule [v-ramadas/ChampSim](https://github.com/v-ramadas/ChampSim): build-only. CacheSim compiles its trace reader and links its vcpkg libs from `../ChampSim` | `adaptive-block-size` |
-| `gapbs_magic/src/` | GAP sources with Sniper ROI magic (modified copy of [gapbs](https://github.com/sbeamer/gapbs), BSD 3-clause); binaries are built by `build.sh gapbs` | |
+| `gapbs/src/` | GAP sources with Sniper ROI magic (modified copy of [gapbs](https://github.com/sbeamer/gapbs), BSD 3-clause); binaries are built by `build.sh gapbs` | |
 | `graphs/` | graph inputs: `prepare_graph.sh` (edge list -> default/random/hubsort `.sg` + `.wsg`), `make_wsg.py`, the IISWC18 reorderers in `reorder/`, helper tools in `tools/`; built graphs land in `graphs/<G>/` (git-ignored) | |
 | `download_graphs.sh` | downloads and builds every graph of the lab list that is missing from `graphs/` | |
 | `build.sh` | builds the submodules in order and links Sniper against CacheSim | |
@@ -66,7 +66,7 @@ The steps are:
 | `champsim` | `ChampSim/vcpkg_installed/` (fmt, CLI11, lzma, bz2, zlib) |
 | `cachesim` | `CacheSim/bin_lib/libcachesim_embed.so`, `CacheSim/bin/cachesim_multi` |
 | `sniper` | `flex_snipersim/lib/sniper`, linked against the `.so` above (checked with `ldd`) |
-| `gapbs` | `gapbs_magic/*` binaries |
+| `gapbs` | `gapbs/*` binaries |
 | `env` | `env.sh` |
 
 Logs go to `build_logs/<step>.log`. Building Sniper downloads SDE/Pin/XED unless `SNIPER_DEPS_CACHE` points at an
@@ -89,7 +89,7 @@ export SNIPER_DEPS_CACHE=$ROOT/flex_snipersim/deps_cache
     CMAKE_ARGS="-DCACHESIM_DIR=$ROOT/CacheSim -DCACHESIM_BIN_DIR=$ROOT/CacheSim/bin_lib")
 LD_LIBRARY_PATH=$ROOT/CacheSim/bin_lib ldd $(readlink -f flex_snipersim/lib/sniper) | grep cachesim_embed
 # gapbs: workloads + graph tools
-cd gapbs_magic
+cd gapbs
 g++ -std=c++11 -Wall -O3 -fopenmp src/pr_spmv_omp_dyn.cc -o pr_spmv_omp_dyn   # also pr_spmv_omp, bfs_omp (bfs.cc),
 g++ -std=c++11 -Wall -O3 src/converter.cc -o converter                       # bc_omp (bc.cc), pr_spmv (serial)
 (cd ../graphs/reorder/Randomizer && g++ -std=c++11 -O3 -Wall graph-reorderer.cc -o graph-reorderer)
@@ -155,7 +155,7 @@ rebuilt for the check.
 The lab copies are also packed as `<graph>.tar.zst` (all orders) in `adaptive-cache/chtc_pkg/graphs/` on the lab
 machine; unpack with `zstd -dc G.tar.zst | tar -xf -`.
 
-`converter` also reads other formats (see `gapbs_magic/converter -h`): e.g. `-f graph.mtx -b out.sg` or `-g 16 -b out.sg`.
+`converter` also reads other formats (see `gapbs/converter -h`): e.g. `-f graph.mtx -b out.sg` or `-g 16 -b out.sg`.
 
 ## Run
 
@@ -165,7 +165,7 @@ Quick local check with no graph file (synthetic Kronecker 2^16, 4 cores, about 3
 source env.sh
 export OMP_NUM_THREADS=4
 run-sniper --roi --no-cache-warming -n 4 -c cs_phru8_2m_gdram -d $PWD/out/smoke -- \
-    $ACACHE/gapbs_magic/pr_spmv_omp -g 16 -n 1 -i 1
+    $ACACHE/gapbs/pr_spmv_omp -g 16 -n 1 -i 1
 tail out/smoke/cachesim.out
 ```
 
@@ -175,7 +175,7 @@ A real run:
 source env.sh
 export OMP_NUM_THREADS=8          # must equal -n (one application thread per simulated core)
 run-sniper --roi --no-cache-warming -n 8 -c cs_phru8_16m_gdram -d $PWD/out/run1 -- \
-    $ACACHE/gapbs_magic/pr_spmv_omp_dyn -f /abs/path/graph.sg -n 1 -i 1
+    $ACACHE/gapbs/pr_spmv_omp_dyn -f /abs/path/graph.sg -n 1 -i 1
 ```
 
 Always pass `--roi` and `--no-cache-warming`, and use absolute paths after `--`. Results go to
@@ -198,6 +198,6 @@ Run these from `chtc/`. Large files live in `/staging/v/vramadas/sniper/`, and g
 ## License
 
 BSD 3-clause (`LICENSE`). Submodules keep their own licenses: CacheSim BSD 3-clause, ChampSim Apache 2.0,
-snipersim MIT (see also its `LICENSE.academic`). `gapbs_magic/` is a modified copy of gapbs (BSD 3-clause,
-`gapbs_magic/LICENSE.txt`); `gapbs_magic/src/sim_api.h` is from Sniper (MIT, `gapbs_magic/src/LICENSE.sim_api.txt`). `graphs/reorder/` is from
+snipersim MIT (see also its `LICENSE.academic`). `gapbs/` is a modified copy of gapbs (BSD 3-clause,
+`gapbs/LICENSE.txt`); `gapbs/src/sim_api.h` is from Sniper (MIT, `gapbs/src/LICENSE.sim_api.txt`). `graphs/reorder/` is from
 Graph-Reordering-IISWC18 (MIT, `graphs/reorder/LICENSE`).

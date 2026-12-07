@@ -16,7 +16,7 @@
 #                     Optionally .gz/.bz2-compressed. URLs are downloaded
 #                     into <OUT>/<G>/src/ first. Only the first two columns are used.
 #
-# The tools come from build.sh (step `gapbs`): gapbs_magic/converter, graphs/reorder/{Randomizer,HubSort}/graph-reorderer.
+# The tools come from build.sh (step `gapbs`): gapbs/converter, graphs/reorder/{Randomizer,HubSort}/graph-reorderer.
 # Everything runs single-threaded (OMP_NUM_THREADS=1, serial reorderer builds) so outputs are reproducible.
 set -euo pipefail
 HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
@@ -25,7 +25,7 @@ G=${1:?usage: prepare_graph.sh <G> <source> <directed|undirected> [OUT]}
 SRC=${2:?missing <source>}
 KIND=${3:?missing directed|undirected}
 OUT=${4:-$HERE}
-CONV=$ROOT/gapbs_magic/converter
+CONV=$ROOT/gapbs/converter
 RE=$HERE/reorder
 for t in "$CONV" "$RE/Randomizer/graph-reorderer" "$RE/HubSort/graph-reorderer"; do
   [ -x "$t" ] || { echo "missing $t: run ./build.sh gapbs"; exit 1; }
