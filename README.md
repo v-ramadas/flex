@@ -183,6 +183,43 @@ Always pass `--roi` and `--no-cache-warming`, and use absolute paths after `--`.
 `out/run1/simulation/sim.out` (Sniper) and `out/run1/cachesim.out` (CacheSim). The configs are listed in
 `CHTC_SNIPER_CACHESIM_SETUP.md` section 4.2.
 
+### Experiment scripts: `run.sh`, `sweep.sh`, `collect.py`
+
+`run.sh` does one run from `key=value` arguments (the header of `run.sh` lists them all with defaults):
+
+```bash
+./run.sh app=pr_spmv_omp_dyn graph=com-Orkut                       # random order, 8 cores, cs_srrip64_16m_gdram
+./run.sh app=sssp_omp graph=kron21 order=hubsort cfg=cs_phru8_16m_gdram cores=4
+./run.sh app=bfs_omp graph=g16 cs="--num-cache-sets 2048" exp=llc_small    # override CacheSim options
+./run.sh app=bc_omp graph=web-Google dry=1                         # print the command only
+```
+
+- `graph=` is a directory under `graphs/` (`order=` picks `random` (default), `default` or `hubsort`; sssp gets
+  the `.weighted.wsg`), `g<N>`/`u<N>` for a synthetic graph, or a file path.
+- `cs="..."` is appended to the cfg's `caching_protocol/cachesim/args`. CacheSim keeps the last value of a repeated
+  option, so anything in `cs=` overrides the cfg. `sniper="key=value ..."` adds Sniper `-g` overrides.
+- Output: `out/<exp>/<name>/` (`exp=` default `misc`; `name=` defaults to app, graph, order, cfg, cores, plus a
+  hash of `cs`/`sniper`/`appargs`). `run.json` there records the arguments, the command, the flex/CacheSim/
+  flex_snipersim revisions (`-dirty` if modified), host, wall time and status. A run with status `ok` is skipped
+  when asked again (`force=1` reruns it).
+
+`sweep.sh LIST [-j N] [key=value ...]` runs one `run.sh` per line of LIST, N at a time; command-line `key=value`s
+are defaults for every line. Rerunning a sweep resumes it.
+
+```bash
+cat > pr.list <<'LIST'
+app=pr_spmv_omp_dyn graph=com-Orkut cfg=cs_srrip64_16m_gdram
+app=pr_spmv_omp_dyn graph=com-Orkut cfg=cs_phru8_16m_gdram
+app=pr_spmv_omp_dyn graph=com-Orkut cfg=cs_phru8_16m_gdram cs="--num-cache-ways 8"
+LIST
+./sweep.sh pr.list -j 3 exp=pr_orkut
+./collect.py out/pr_orkut -o pr_orkut.csv
+```
+
+`collect.py [DIR ...] [-o CSV]` writes one row per run: arguments, status, revisions, ROI time / instructions /
+cycles / IPC (sim.out), LLC hits / misses / MPKI, DRAM reads / writes / average read latency, cache-to-cache reads
+and LLC dirty evictions (cachesim.out).
+
 ## CHTC
 
 Run these from `chtc/`. Large files live in `/staging/v/vramadas/sniper/`, and graphs in

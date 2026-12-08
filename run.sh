@@ -1,0 +1,150 @@
+#!/usr/bin/env bash
+# One Sniper + CacheSim run of a GAP ROI binary. Arguments are key=value, in any order:
+#
+#   app=     gapbs binary: pr_spmv_omp_dyn pr_spmv_omp pr_spmv pr_omp bfs_omp bc_omp cc_omp cc_sv_omp sssp_omp (required)
+#   graph=   graph name under graphs/ (e.g. kron21, com-Orkut), g<N> / u<N> for a synthetic kron / uniform graph
+#            of 2^N vertices, or a path to a .sg/.wsg file                                        (default kron21)
+#   order=   ordering of a named graph: random | default | hubsort                                 (default random)
+#   cores=   simulated cores = OpenMP threads                                                      (default 8)
+#   cfg=     Sniper config in flex_snipersim/config, without .cfg                     (default cs_srrip64_16m_gdram)
+#   cs=      extra CacheSim options, appended to the cfg's caching_protocol/cachesim/args. CacheSim keeps the
+#            last value of a repeated option, so these override the cfg (e.g. cs="--num-cache-sets 2048").
+#   sniper=  extra Sniper -g overrides, space-separated (e.g. sniper="perf_model/l1_dcache/cache_size=64")
+#   appargs= extra arguments to the gapbs binary (default: -n 1, plus -i 1 for pr*/bc)
+#   lib=     directory with libcachesim_embed.so                                     (default CacheSim/bin_lib)
+#   exp=     experiment (group) name                                                               (default misc)
+#   name=    run name (default built from app, graph, order, cfg, cores and a hash of cs/sniper/appargs)
+#   out=     output root; the run goes to <out>/<exp>/<name>                                       (default out)
+#   force=1  rerun a finished run (one with status ok is otherwise skipped; failed/unfinished ones always rerun)
+#   dry=1    print the command and exit
+#
+# Writes <out>/<exp>/<name>/{run.json,sniper.log,cachesim.out,sim.out,...}. run.json records the arguments, the
+# command, the flex / CacheSim / flex_snipersim revisions, host, times and exit status. Exit status: 0 ok or
+# skipped, 1 failed run, 2 usage error.
+set -uo pipefail
+FLEX=${FLEX:-$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)}
+
+die() { echo "run.sh: $*" >&2; exit 2; }
+
+app= graph=kron21 order=random cores=8 cfg=cs_srrip64_16m_gdram cs= sniper= appargs=- lib=$FLEX/CacheSim/bin_lib
+exp=misc name= out=$FLEX/out force=0 dry=0
+for kv in "$@"; do
+    [[ $kv == *=* ]] || die "argument '$kv' is not key=value"
+    k=${kv%%=*} v=${kv#*=}
+    case $k in
+        app|graph|order|cores|cfg|cs|sniper|appargs|lib|exp|name|out|force|dry) printf -v "$k" '%s' "$v" ;;
+        *) die "unknown key '$k'" ;;
+    esac
+done
+[[ -n $app ]] || die "app= is required"
+[[ -x $FLEX/gapbs/$app ]] || die "no binary gapbs/$app (run ./build.sh gapbs)"
+[[ $cores =~ ^[0-9]+$ ]] || die "cores=$cores is not a number"
+cfgfile=$FLEX/flex_snipersim/config/$cfg.cfg
+[[ -f $cfgfile ]] || die "no config $cfgfile"
+[[ $out == /* ]] || out=$PWD/$out
+
+# --- graph input -------------------------------------------------------------------------------------------------
+weighted=0; [[ $app == sssp* ]] && weighted=1
+if [[ $graph =~ ^([gu])([0-9]+)$ ]]; then
+    input=(-${BASH_REMATCH[1]} "${BASH_REMATCH[2]}"); gtag=$graph
+elif [[ $graph == */* || $graph == *.sg || $graph == *.wsg ]]; then
+    [[ -f $graph ]] || die "no graph file $graph"
+    input=(-f "$(cd "$(dirname "$graph")" && pwd)/$(basename "$graph")")
+    gtag=$(basename "$graph"); gtag=${gtag%.*}
+else
+    if ((weighted)); then f=$FLEX/graphs/$graph/$graph.$order.weighted.wsg; else f=$FLEX/graphs/$graph/$graph.$order.sg; fi
+    [[ -f $f ]] || die "no graph file $f (see download_graphs.sh / graphs/prepare_graph.sh)"
+    input=(-f "$f"); gtag=$graph.$order
+fi
+
+# --- application arguments ---------------------------------------------------------------------------------------
+if [[ $appargs == - ]]; then
+    appargs="-n 1"; [[ $app == pr* || $app == bc* ]] && appargs+=" -i 1"
+fi
+
+# --- CacheSim arguments: the cfg's args (following #include), then cs= ------------------------------------------
+cfg_args() {  # last caching_protocol/cachesim/args in $1 or the files it includes; includes come first
+    local file=$1 line sect= val= inc
+    while IFS= read -r line || [[ -n $line ]]; do
+        if [[ $line =~ ^#include[[:space:]]+([^[:space:]]+) ]]; then
+            inc=$(cfg_args "$(dirname "$file")/${BASH_REMATCH[1]}.cfg"); [[ -n $inc ]] && val=$inc
+        elif [[ $line =~ ^[[:space:]]*\[([^]]*)\] ]]; then
+            sect=${BASH_REMATCH[1]}
+        elif [[ $sect == caching_protocol/cachesim && $line =~ ^[[:space:]]*args[[:space:]]*=[[:space:]]*\"(.*)\" ]]; then
+            val=${BASH_REMATCH[1]}
+        fi
+    done < "$file"
+    printf '%s' "$val"
+}
+gflags=()
+if [[ -n $cs ]]; then
+    base=$(cfg_args "$cfgfile")
+    [[ -n $base ]] || die "cs= given but $cfg has no caching_protocol/cachesim/args"
+    gflags+=(-g "caching_protocol/cachesim/args=\"$base $cs\"")
+fi
+for s in $sniper; do gflags+=(-g "$s"); done
+
+# --- run directory -----------------------------------------------------------------------------------------------
+if [[ -z $name ]]; then
+    name=${app}_${gtag}_${cfg}_n$cores
+    extra="$cs|$sniper|$appargs"
+    [[ $extra != "||-n 1" && $extra != "||-n 1 -i 1" ]] && name+=_$(printf '%s' "$extra" | md5sum | cut -c1-8)
+fi
+dir=$out/$exp/$name
+
+cmd=("$FLEX/flex_snipersim/run-sniper" --roi --no-cache-warming -n "$cores" -c "$cfg" -d "$dir" "${gflags[@]}"
+     -- "$FLEX/gapbs/$app" "${input[@]}" $appargs)
+
+if ((dry)); then printf '%q ' "${cmd[@]}"; echo; exit 0; fi
+
+if [[ -f $dir/run.json ]] && ((!force)); then
+    st=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1])).get("status",""))' "$dir/run.json")
+    if [[ $st == ok ]]; then echo "skip  $exp/$name (done)"; exit 0; fi
+fi
+rm -rf "$dir"; mkdir -p "$dir"
+
+rev() {  # short revision of repo $1, with -dirty if it has tracked changes
+    local r; r=$(git -C "$1" rev-parse --short HEAD 2>/dev/null) || { echo unknown; return; }
+    [[ -n $(git -C "$1" status --porcelain -uno 2>/dev/null) ]] && r+=-dirty
+    echo "$r"
+}
+
+write_json() {  # status rc end wall
+    RJ_STATUS=$1 RJ_RC=$2 RJ_END=$3 RJ_WALL=$4 python3 - "$dir/run.json" "${cmd[@]}" <<'EOF'
+import json, os, sys
+e = os.environ
+j = {k: e["RJ_" + k.upper()] for k in
+     ["app", "graph", "order", "cores", "cfg", "cs", "sniper", "appargs", "lib", "exp", "name"]}
+j["cores"] = int(j["cores"])
+j.update(cmd=sys.argv[2:], host=e["RJ_HOST"], start=e["RJ_START"], end=e["RJ_END"] or None,
+         wall_s=int(e["RJ_WALL"]) if e["RJ_WALL"] else None, rc=int(e["RJ_RC"]) if e["RJ_RC"] else None,
+         status=e["RJ_STATUS"],
+         rev={"flex": e["RJ_REV_FLEX"], "CacheSim": e["RJ_REV_CS"], "flex_snipersim": e["RJ_REV_SNIPER"],
+              "lib": e["RJ_REV_LIB"]})
+tmp = sys.argv[1] + ".tmp"
+with open(tmp, "w") as f:
+    json.dump(j, f, indent=1)
+os.replace(tmp, sys.argv[1])
+EOF
+}
+export RJ_APP=$app RJ_GRAPH=$graph RJ_ORDER=$order RJ_CORES=$cores RJ_CFG=$cfg RJ_CS=$cs RJ_SNIPER=$sniper
+export RJ_APPARGS=$appargs RJ_LIB=$lib RJ_EXP=$exp RJ_NAME=$name RJ_HOST=$(hostname -s)
+export RJ_START=$(date -Is) RJ_REV_FLEX=$(rev "$FLEX") RJ_REV_CS=$(rev "$FLEX/CacheSim")
+export RJ_REV_SNIPER=$(rev "$FLEX/flex_snipersim") RJ_REV_LIB=$(rev "$lib")  # repo the CacheSim library was built in
+write_json running "" "" ""
+
+echo "run   $exp/$name"
+t0=$(date +%s)
+(
+    source "$FLEX/env.sh"
+    export SNIPER_SIM_LD_LIBRARY_PATH=$lib OMP_NUM_THREADS=$cores
+    printf '%q ' "${cmd[@]}"; echo; echo
+    exec "${cmd[@]}"
+) > "$dir/sniper.log" 2>&1
+rc=$?
+[[ -f $dir/simulation/sim.out && ! -e $dir/sim.out ]] && ln -s simulation/sim.out "$dir/sim.out"
+status=ok
+((rc == 0)) && [[ -s $dir/cachesim.out && -f $dir/sim.out ]] || status=failed
+write_json $status $rc "$(date -Is)" $(( $(date +%s) - t0 ))
+echo "$status  $exp/$name ($(( $(date +%s) - t0 )) s)"
+[[ $status == ok ]]
