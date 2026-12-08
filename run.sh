@@ -103,9 +103,9 @@ if [[ -f $dir/run.json ]] && ((!force)); then
 fi
 rm -rf "$dir"; mkdir -p "$dir"
 
-rev() {  # short revision of repo $1, with -dirty if it has tracked changes
+rev() {  # short revision of repo $1, -dirty if it has tracked changes (submodule moves ignored: recorded separately)
     local r; r=$(git -C "$1" rev-parse --short HEAD 2>/dev/null) || { echo unknown; return; }
-    [[ -n $(git -C "$1" status --porcelain -uno 2>/dev/null) ]] && r+=-dirty
+    [[ -n $(git -C "$1" status --porcelain -uno --ignore-submodules=all 2>/dev/null) ]] && r+=-dirty
     echo "$r"
 }
 
