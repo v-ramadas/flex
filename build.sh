@@ -71,6 +71,10 @@ step_gapbs() {
   g++ $f -fopenmp src/pr_spmv_omp.cc     -o pr_spmv_omp
   g++ $f -fopenmp src/bfs.cc             -o bfs_omp
   g++ $f -fopenmp src/bc.cc              -o bc_omp
+  g++ $f -fopenmp src/cc.cc              -o cc_omp
+  g++ $f -fopenmp src/cc_sv.cc           -o cc_sv_omp
+  g++ $f -fopenmp src/sssp.cc            -o sssp_omp
+  g++ $f -fopenmp src/pr.cc              -o pr_omp
   g++ $f          src/pr_spmv.cc         -o pr_spmv
   # graph preparation tools (graphs/prepare_graph.sh): gapbs converter + IISWC18 reorderers, serial builds so the
   # generated/reordered graphs are reproducible

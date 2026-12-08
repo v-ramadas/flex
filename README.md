@@ -66,7 +66,7 @@ The steps are:
 | `champsim` | `ChampSim/vcpkg_installed/` (fmt, CLI11, lzma, bz2, zlib) |
 | `cachesim` | `CacheSim/bin_lib/libcachesim_embed.so`, `CacheSim/bin/cachesim_multi` |
 | `sniper` | `flex_snipersim/lib/sniper`, linked against the `.so` above (checked with `ldd`) |
-| `gapbs` | `gapbs/*` binaries |
+| `gapbs` | `gapbs/*` binaries: `pr_spmv_omp_dyn`, `pr_spmv_omp`, `pr_spmv`, `pr_omp`, `bfs_omp`, `bc_omp`, `cc_omp`, `cc_sv_omp`, `sssp_omp` (Sniper ROI markers; table in `gapbs/README.md`), `converter` |
 | `env` | `env.sh` |
 
 Logs go to `build_logs/<step>.log`. Building Sniper downloads SDE/Pin/XED unless `SNIPER_DEPS_CACHE` points at an

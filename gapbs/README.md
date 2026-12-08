@@ -33,3 +33,27 @@ Pre-ROI code therefore no longer matches gapbs/ byte for byte (ROI code unchange
 2026-12-03: pr_spmv_omp_dyn = pr_spmv_omp with the ROI loop at schedule(dynamic, 16384) (as gapbs pr.cc / pr_spmv.cc)
 instead of schedule(static); static puts all hubs of a low-id-hub ordering (dbpedia-link default) on thread 0.
     g++ -std=c++11 -Wall -O3 -fopenmp src/pr_spmv_omp_dyn.cc -o pr_spmv_omp_dyn
+
+2026-12-07: cc.cc, cc_sv.cc, sssp.cc, pr.cc added from the lab's gapbs/ copies (upstream + the fflush ROI markers
+the Pin trace scripts use), with SimRoiStart/SimRoiEnd next to those markers:
+    cc_omp     (cc.cc, Afforest)      ROI = whole Afforest: sampling rounds, remaining links, final compress
+    cc_sv_omp  (cc_sv.cc)             ROI = the Shiloach-Vishkin loop. Keeps the lab trace setting: stops after
+                                      ONE iteration (bounds the ROI), so components are not final and -v FAILS
+    sssp_omp   (sssp.cc, delta-step)  ROI = the bucket loop inside the parallel region; the markers are under
+                                      `#pragma omp single` so only one thread enters/leaves the ROI. Needs a
+                                      weighted graph (.wsg) or -g/-u (weights generated)
+    pr_omp     (pr.cc, pull Gauss-Seidel) ROI = one PageRank iteration (markers inside the iteration loop)
+
+## All Sniper-ROI binaries (build.sh gapbs; always run with -n 1, and -i 1 for pr*/bc)
+
+| binary          | source             | ROI                                                        |
+|-----------------|--------------------|------------------------------------------------------------|
+| pr_spmv_omp_dyn | pr_spmv_omp_dyn.cc | one SpMV PageRank iteration, schedule(dynamic,16384) (use for multi-core pr_spmv) |
+| pr_spmv_omp     | pr_spmv_omp.cc     | same, schedule(static)                                     |
+| pr_spmv         | pr_spmv.cc         | same, serial build                                         |
+| pr_omp          | pr.cc              | one pull Gauss-Seidel PageRank iteration                   |
+| bfs_omp         | bfs.cc             | whole direction-optimizing traversal from one source       |
+| bc_omp          | bc.cc              | backward (dependency) sweep of one source                  |
+| cc_omp          | cc.cc              | whole Afforest                                             |
+| cc_sv_omp       | cc_sv.cc           | one Shiloach-Vishkin iteration (capped)                    |
+| sssp_omp        | sssp.cc            | delta-stepping bucket loop from one source (.wsg input)    |
