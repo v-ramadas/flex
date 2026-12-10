@@ -9,6 +9,10 @@
 #   cfg=     Sniper config in flex_snipersim/config, without .cfg                     (default cs_srrip64_16m_gdram)
 #   cs=      extra CacheSim options, appended to the cfg's caching_protocol/cachesim/args. CacheSim keeps the
 #            last value of a repeated option, so these override the cfg (e.g. cs="--num-cache-sets 2048").
+#   llc=     LLC capacity: per-core MB, scaled by cores (2 -> 2 MB per core: 1 core 2 MB, 8 cores 16 MB), or cfg to
+#            keep the cfg's own size                                                                    (default 2)
+#            Sets are computed at the cfg's ways (must come out a power of two). When the size differs from the cfg's,
+#            the run name gets _llc<N>m (the cfg name's 2m/16m is then not the size).
 #   sniper=  extra Sniper -g overrides, space-separated (e.g. sniper="perf_model/l1_dcache/cache_size=64")
 #   appargs= extra arguments to the gapbs binary (default: -n 1, plus -i 1 for pr*/bc)
 #   lib=     directory with libcachesim_embed.so                                     (default CacheSim/bin_lib)
@@ -26,13 +30,13 @@ FLEX=${FLEX:-$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)}
 
 die() { echo "run.sh: $*" >&2; exit 2; }
 
-app= graph=kron21 order=random cores=8 cfg=cs_srrip64_16m_gdram cs= sniper= appargs=- lib=$FLEX/CacheSim/bin_lib
+app= graph=kron21 order=random cores=8 cfg=cs_srrip64_16m_gdram cs= sniper= appargs=- lib=$FLEX/CacheSim/bin_lib llc=2
 exp=misc name= out=$FLEX/out force=0 dry=0
 for kv in "$@"; do
     [[ $kv == *=* ]] || die "argument '$kv' is not key=value"
     k=${kv%%=*} v=${kv#*=}
     case $k in
-        app|graph|order|cores|cfg|cs|sniper|appargs|lib|exp|name|out|force|dry) printf -v "$k" '%s' "$v" ;;
+        app|graph|order|cores|cfg|cs|sniper|appargs|lib|exp|name|out|force|dry|llc) printf -v "$k" '%s' "$v" ;;
         *) die "unknown key '$k'" ;;
     esac
 done
@@ -76,17 +80,31 @@ cfg_args() {  # last caching_protocol/cachesim/args in $1 or the files it includ
     done < "$file"
     printf '%s' "$val"
 }
+base=$(cfg_args "$cfgfile")
+# LLC size: llc= MB per core, as --num-cache-sets after the cfg's args and before cs= (so cs= can still override)
+llc_tag= llc_cs=
+if [[ $llc != cfg ]]; then
+    [[ $llc =~ ^[0-9]+$ && $llc -gt 0 ]] || die "llc=$llc is not a whole number of MB per core (or cfg)"
+    [[ -n $base ]] || die "llc= needs the cfg's caching_protocol/cachesim/args ($cfg has none; use llc=cfg)"
+    ways=$(grep -oE -- '--num-cache-ways [0-9]+' <<<"$base" | tail -1 | awk '{print $2}')
+    csets=$(grep -oE -- '--num-cache-sets [0-9]+' <<<"$base" | tail -1 | awk '{print $2}')
+    [[ -n $ways && -n $csets ]] || die "llc=: $cfg does not give --num-cache-sets/--num-cache-ways"
+    sets=$(( llc * cores * 1024 * 1024 / (64 * ways) ))
+    (( sets > 0 && (sets & (sets - 1)) == 0 )) || die "llc=$llc x $cores cores at $ways ways = $sets sets, not a power of two"
+    if (( sets != csets )); then
+        llc_cs="--num-cache-sets $sets"; llc_tag=_llc$(( llc * cores ))m
+    fi
+fi
 gflags=()
-if [[ -n $cs ]]; then
-    base=$(cfg_args "$cfgfile")
+if [[ -n $cs || -n $llc_cs ]]; then
     [[ -n $base ]] || die "cs= given but $cfg has no caching_protocol/cachesim/args"
-    gflags+=(-g "caching_protocol/cachesim/args=\"$base $cs\"")
+    gflags+=(-g "caching_protocol/cachesim/args=\"$base${llc_cs:+ $llc_cs}${cs:+ $cs}\"")
 fi
 for s in $sniper; do gflags+=(-g "$s"); done
 
 # --- run directory -----------------------------------------------------------------------------------------------
 if [[ -z $name ]]; then
-    name=${app}_${gtag}_${cfg}_n$cores
+    name=${app}_${gtag}_${cfg}_n$cores$llc_tag
     extra="$cs|$sniper|$appargs"
     [[ $extra != "||-n 1" && $extra != "||-n 1 -i 1" ]] && name+=_$(printf '%s' "$extra" | md5sum | cut -c1-8)
 fi
@@ -114,7 +132,7 @@ write_json() {  # status rc end wall
 import json, os, sys
 e = os.environ
 j = {k: e["RJ_" + k.upper()] for k in
-     ["app", "graph", "order", "cores", "cfg", "cs", "sniper", "appargs", "lib", "exp", "name"]}
+     ["app", "graph", "order", "cores", "cfg", "cs", "sniper", "appargs", "lib", "exp", "name", "llc"]}
 j["cores"] = int(j["cores"])
 j.update(cmd=sys.argv[2:], host=e["RJ_HOST"], start=e["RJ_START"], end=e["RJ_END"] or None,
          wall_s=int(e["RJ_WALL"]) if e["RJ_WALL"] else None, rc=int(e["RJ_RC"]) if e["RJ_RC"] else None,
@@ -128,7 +146,7 @@ os.replace(tmp, sys.argv[1])
 EOF
 }
 export RJ_APP=$app RJ_GRAPH=$graph RJ_ORDER=$order RJ_CORES=$cores RJ_CFG=$cfg RJ_CS=$cs RJ_SNIPER=$sniper
-export RJ_APPARGS=$appargs RJ_LIB=$lib RJ_EXP=$exp RJ_NAME=$name RJ_HOST=$(hostname -s)
+export RJ_APPARGS=$appargs RJ_LIB=$lib RJ_LLC=$llc RJ_EXP=$exp RJ_NAME=$name RJ_HOST=$(hostname -s)
 export RJ_START=$(date -Is) RJ_REV_FLEX=$(rev "$FLEX") RJ_REV_CS=$(rev "$FLEX/CacheSim")
 export RJ_REV_SNIPER=$(rev "$FLEX/flex_snipersim") RJ_REV_LIB=$(rev "$lib")  # repo the CacheSim library was built in
 write_json running "" "" ""
