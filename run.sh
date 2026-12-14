@@ -7,6 +7,8 @@
 #   order=   ordering of a named graph: random | default | hubsort                                 (default random)
 #   cores=   simulated cores = OpenMP threads                                                      (default 8)
 #   cfg=     Sniper config in flex_snipersim/config, without .cfg                     (default cs_srrip64_16m_gdram)
+#            P-OPT (a cfg with --replacement-policy popt, e.g. cs_popt64_16m_gdram) needs the annotated binary
+#            (app=*_popt) and a graph file (not g<N>/u<N>): run.sh adds --popt-hooks --popt-graph <the graph>.
 #   cs=      extra CacheSim options, appended to the cfg's caching_protocol/cachesim/args. CacheSim keeps the
 #            last value of a repeated option, so these override the cfg (e.g. cs="--num-cache-sets 2048").
 #   llc=     LLC capacity: per-core MB, scaled by cores (2 -> 2 MB per core: 1 core 2 MB, 8 cores 16 MB), or cfg to
@@ -16,6 +18,7 @@
 #   sniper=  extra Sniper -g overrides, space-separated (e.g. sniper="perf_model/l1_dcache/cache_size=64")
 #   appargs= extra arguments to the gapbs binary (default: -n 1, plus -i 1 for pr*/bc)
 #   lib=     directory with libcachesim_embed.so                                     (default CacheSim/bin_lib)
+#   snipersim= Sniper tree (run-sniper, config/) to run                                  (default flex_snipersim)
 #   exp=     experiment (group) name                                                               (default misc)
 #   name=    run name (default built from app, graph, order, cfg, cores and a hash of cs/sniper/appargs)
 #   out=     output root; the run goes to <out>/<exp>/<name>                                       (default out)
@@ -31,19 +34,20 @@ FLEX=${FLEX:-$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)}
 die() { echo "run.sh: $*" >&2; exit 2; }
 
 app= graph=kron21 order=random cores=8 cfg=cs_srrip64_16m_gdram cs= sniper= appargs=- lib=$FLEX/CacheSim/bin_lib llc=2
-exp=misc name= out=$FLEX/out force=0 dry=0
+exp=misc name= out=$FLEX/out force=0 dry=0 snipersim=$FLEX/flex_snipersim
 for kv in "$@"; do
     [[ $kv == *=* ]] || die "argument '$kv' is not key=value"
     k=${kv%%=*} v=${kv#*=}
     case $k in
-        app|graph|order|cores|cfg|cs|sniper|appargs|lib|exp|name|out|force|dry|llc) printf -v "$k" '%s' "$v" ;;
+        app|graph|order|cores|cfg|cs|sniper|appargs|lib|exp|name|out|force|dry|llc|snipersim) printf -v "$k" '%s' "$v" ;;
         *) die "unknown key '$k'" ;;
     esac
 done
 [[ -n $app ]] || die "app= is required"
 [[ -x $FLEX/gapbs/$app ]] || die "no binary gapbs/$app (run ./build.sh gapbs)"
 [[ $cores =~ ^[0-9]+$ ]] || die "cores=$cores is not a number"
-cfgfile=$FLEX/flex_snipersim/config/$cfg.cfg
+snipersim=$(cd "$snipersim" 2>/dev/null && pwd) || die "no Sniper tree $snipersim"
+cfgfile=$snipersim/config/$cfg.cfg
 [[ -f $cfgfile ]] || die "no config $cfgfile"
 [[ $out == /* ]] || out=$PWD/$out
 
@@ -95,10 +99,17 @@ if [[ $llc != cfg ]]; then
         llc_cs="--num-cache-sets $sets"; llc_tag=_llc$(( llc * cores ))m
     fi
 fi
+# P-OPT: its inputs come from the annotated binary's hooks; CacheSim builds the matrix from the run's graph file
+popt_cs=
+if [[ " $base $cs " =~ " --replacement-policy "+popt" " ]]; then
+    [[ $app == *_popt ]] || die "P-OPT ($cfg${cs:+ / cs=}) needs the annotated binary (app=*_popt), not $app"
+    [[ ${input[0]} == -f ]] || die "P-OPT needs a graph file (CacheSim builds the matrix from it), not graph=$graph"
+    popt_cs="--popt-hooks --popt-graph ${input[1]}"
+fi
 gflags=()
-if [[ -n $cs || -n $llc_cs ]]; then
+if [[ -n $cs || -n $llc_cs || -n $popt_cs ]]; then
     [[ -n $base ]] || die "cs= given but $cfg has no caching_protocol/cachesim/args"
-    gflags+=(-g "caching_protocol/cachesim/args=\"$base${llc_cs:+ $llc_cs}${cs:+ $cs}\"")
+    gflags+=(-g "caching_protocol/cachesim/args=\"$base${llc_cs:+ $llc_cs}${popt_cs:+ $popt_cs}${cs:+ $cs}\"")
 fi
 for s in $sniper; do gflags+=(-g "$s"); done
 
@@ -110,7 +121,7 @@ if [[ -z $name ]]; then
 fi
 dir=$out/$exp/$name
 
-cmd=("$FLEX/flex_snipersim/run-sniper" --roi --no-cache-warming -n "$cores" -c "$cfg" -d "$dir" "${gflags[@]}"
+cmd=("$snipersim/run-sniper" --roi --no-cache-warming -n "$cores" -c "$cfg" -d "$dir" "${gflags[@]}"
      -- "$FLEX/gapbs/$app" "${input[@]}" $appargs)
 
 if ((dry)); then printf '%q ' "${cmd[@]}"; echo; exit 0; fi
@@ -132,7 +143,7 @@ write_json() {  # status rc end wall
 import json, os, sys
 e = os.environ
 j = {k: e["RJ_" + k.upper()] for k in
-     ["app", "graph", "order", "cores", "cfg", "cs", "sniper", "appargs", "lib", "exp", "name", "llc"]}
+     ["app", "graph", "order", "cores", "cfg", "cs", "sniper", "appargs", "lib", "exp", "name", "llc", "snipersim"]}
 j["cores"] = int(j["cores"])
 j.update(cmd=sys.argv[2:], host=e["RJ_HOST"], start=e["RJ_START"], end=e["RJ_END"] or None,
          wall_s=int(e["RJ_WALL"]) if e["RJ_WALL"] else None, rc=int(e["RJ_RC"]) if e["RJ_RC"] else None,
@@ -146,9 +157,9 @@ os.replace(tmp, sys.argv[1])
 EOF
 }
 export RJ_APP=$app RJ_GRAPH=$graph RJ_ORDER=$order RJ_CORES=$cores RJ_CFG=$cfg RJ_CS=$cs RJ_SNIPER=$sniper
-export RJ_APPARGS=$appargs RJ_LIB=$lib RJ_LLC=$llc RJ_EXP=$exp RJ_NAME=$name RJ_HOST=$(hostname -s)
+export RJ_APPARGS=$appargs RJ_LIB=$lib RJ_LLC=$llc RJ_SNIPERSIM=$snipersim RJ_EXP=$exp RJ_NAME=$name RJ_HOST=$(hostname -s)
 export RJ_START=$(date -Is) RJ_REV_FLEX=$(rev "$FLEX") RJ_REV_CS=$(rev "$FLEX/CacheSim")
-export RJ_REV_SNIPER=$(rev "$FLEX/flex_snipersim") RJ_REV_LIB=$(rev "$lib")  # repo the CacheSim library was built in
+export RJ_REV_SNIPER=$(rev "$snipersim") RJ_REV_LIB=$(rev "$lib")  # repo the CacheSim library was built in
 write_json running "" "" ""
 
 echo "run   $exp/$name"

@@ -69,6 +69,8 @@ step_gapbs() {
   log "gapbs"
   g++ $f -fopenmp src/pr_spmv_omp_dyn.cc -o pr_spmv_omp_dyn
   g++ $f -fopenmp src/pr_spmv_omp.cc     -o pr_spmv_omp
+  # P-OPT annotated variant (HPCA'21 epoch loop + CacheSim P-OPT hooks): run every policy on it when comparing with popt
+  g++ $f -fopenmp -DPOPT_HOOKS -I"$ROOT/CacheSim/inc" src/pr_spmv_omp.cc -o pr_spmv_omp_popt
   g++ $f -fopenmp src/bfs.cc             -o bfs_omp
   g++ $f -fopenmp src/bc.cc              -o bc_omp
   g++ $f -fopenmp src/cc.cc              -o cc_omp

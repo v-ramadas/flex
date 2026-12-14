@@ -11,9 +11,18 @@
 #include "command_line.h"
 #include "graph.h"
 #include "pvector.h"
+#ifdef POPT_HOOKS
+#include "popt_hooks.h"   // CacheSim inc/popt_hooks.h (build with -I../CacheSim/inc)
+#endif
 
 
 // OpenMP variant of pr_spmv.cc (only change: schedule(static) in the main loop). Build: make pr_spmv_omp PAR_FLAG=-fopenmp
+//
+// -DPOPT_HOOKS builds pr_spmv_omp_popt (flex build.sh): the pull loop as the HPCA'21 P-OPT code's annotated pr.cc
+// (POPT-CacheSim-HPCA21/applications/popt/pr.cc) - 256 epochs of destinations, one parallel for per epoch
+// (schedule(dynamic, 64)), so all threads stay in one epoch - and its hooks sent to CacheSim with Sniper SimUser
+// magic (inc/popt_hooks.h): the irregular array (outgoing_contrib), the in-neighbour CSR, the P-OPT window and the
+// destination being processed. Without -DPOPT_HOOKS this file compiles to the unchanged pr_spmv_omp.
 /*
 GAP Benchmark Suite
 Kernel: PageRank (PR)
@@ -47,6 +56,7 @@ pvector<ScoreT> PageRankPull(const Graph &g, int max_iters, double epsilon = 0,
       outgoing_contrib[n] = scores[n] / g.out_degree(n);
     std::fflush(stdout);
     SimRoiStart();                 // Sniper magic: ROI start (sim_api.h)
+#ifndef POPT_HOOKS
     #pragma omp parallel for reduction(+ : error) schedule(static)
     for (NodeID u=0; u < g.num_nodes(); u++) {
       ScoreT incoming_total = 0;
@@ -56,6 +66,31 @@ pvector<ScoreT> PageRankPull(const Graph &g, int max_iters, double epsilon = 0,
       scores[u] = base_score + kDamp * incoming_total;
       error += fabs(scores[u] - old_score);
     }
+#else
+    // HPCA'21: PIN_RegisterDataType(outgoing_contrib, IRREGDATA, ...), PIN_UpdateIrregRanges(0, n)
+    SimUser(POPT_HOOK_ARRAY_BASE, reinterpret_cast<unsigned long>(outgoing_contrib.data()));
+    SimUser(POPT_HOOK_ARRAY_BYTES, (unsigned long)g.num_nodes() * sizeof(ScoreT));
+    SimUser(POPT_HOOK_ELEM_SIZE, sizeof(ScoreT));
+    SimUser(POPT_HOOK_CSR, 1);     // in-neighbours
+    SimUser(POPT_HOOK_WINDOW, 1);
+    const NodeID num_epochs = 256;
+    const NodeID epoch_size = (g.num_nodes() + num_epochs - 1) / num_epochs;
+    for (NodeID e = 0; e < num_epochs; e++) {
+      const NodeID start = e * epoch_size;
+      const NodeID end = e == num_epochs - 1 ? g.num_nodes() : std::min<NodeID>(g.num_nodes(), (e + 1) * epoch_size);
+      #pragma omp parallel for reduction(+ : error) schedule(dynamic, 64)
+      for (NodeID u = start; u < end; u++) {
+        SimUser(POPT_HOOK_INDEX, (unsigned long)u);   // HPCA'21: PIN_UpdateRegIndex(u, tid)
+        ScoreT incoming_total = 0;
+        for (NodeID v : g.in_neigh(u))
+          incoming_total += outgoing_contrib[v];
+        ScoreT old_score = scores[u];
+        scores[u] = base_score + kDamp * incoming_total;
+        error += fabs(scores[u] - old_score);
+      }
+    }
+    SimUser(POPT_HOOK_WINDOW, 0);  // HPCA'21: PIN_UpdateIrregRanges(-1, -1)
+#endif
     SimRoiEnd();                   // Sniper magic: ROI end
     std::fflush(stdout);
     if (logging_enabled)
